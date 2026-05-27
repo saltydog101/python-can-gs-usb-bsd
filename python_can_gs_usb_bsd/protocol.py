@@ -56,3 +56,64 @@ EP_BULK_OUT = 0x02
 # Special echo_id value indicating a "received from bus" frame
 # (Linux uses 0xFFFFFFFF for "not an echo of host TX").
 GS_USB_ECHO_ID_RX = 0xFFFFFFFF
+
+import struct
+import can
+
+_HOST_FRAME_STRUCT = struct.Struct("<IIBBBB8s")
+assert _HOST_FRAME_STRUCT.size == HOST_FRAME_SIZE
+
+
+def pack_host_frame(msg: can.Message, channel: int = 0, echo_id: int = 0) -> bytes:
+    """Serialize a python-can Message into a 20-byte gs_host_frame.
+
+    `echo_id` is sent to the device and echoed back in the corresponding TX
+    completion frame; the caller may use it to correlate ACKs. We default to
+    0 since Klipper does not consume echoes.
+    """
+    raw_id = msg.arbitration_id & (CAN_EFF_MASK if msg.is_extended_id else CAN_SFF_MASK)
+    if msg.is_extended_id:
+        raw_id |= CAN_EFF_FLAG
+    if msg.is_remote_frame:
+        raw_id |= CAN_RTR_FLAG
+    if msg.is_error_frame:
+        raw_id |= CAN_ERR_FLAG
+
+    data = bytes(msg.data) if msg.data is not None else b""
+    if len(data) > 8:
+        raise ValueError(f"classic CAN frame data >8 bytes: {len(data)}")
+    data = data.ljust(8, b"\x00")
+    dlc = msg.dlc if msg.dlc is not None else len(msg.data or b"")
+
+    return _HOST_FRAME_STRUCT.pack(
+        echo_id & 0xFFFFFFFF,
+        raw_id & 0xFFFFFFFF,
+        dlc & 0xFF,
+        channel & 0xFF,
+        0,
+        0,
+        data,
+    )
+
+
+def unpack_host_frame(buf: bytes) -> can.Message:
+    """Deserialize a 20-byte gs_host_frame from the device into a Message."""
+    if len(buf) < HOST_FRAME_SIZE:
+        raise ValueError(f"short frame: {len(buf)} < {HOST_FRAME_SIZE}")
+    echo_id, raw_id, dlc, channel, _flags, _reserved, data8 = _HOST_FRAME_STRUCT.unpack(
+        buf[:HOST_FRAME_SIZE]
+    )
+    is_ext = bool(raw_id & CAN_EFF_FLAG)
+    is_rtr = bool(raw_id & CAN_RTR_FLAG)
+    is_err = bool(raw_id & CAN_ERR_FLAG)
+    arb = raw_id & (CAN_EFF_MASK if is_ext else CAN_SFF_MASK)
+    dlc = min(dlc, 8)
+    return can.Message(
+        arbitration_id=arb,
+        is_extended_id=is_ext,
+        is_remote_frame=is_rtr,
+        is_error_frame=is_err,
+        dlc=dlc,
+        data=bytes(data8[:dlc]),
+        channel=channel,
+    )
