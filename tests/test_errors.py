@@ -1,4 +1,3 @@
-import pytest
 from can.exceptions import CanError, CanInitializationError, CanOperationError
 from python_can_gs_usb_bsd import errors
 
