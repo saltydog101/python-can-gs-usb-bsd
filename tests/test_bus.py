@@ -121,3 +121,18 @@ def test_usb_error_during_rx_surfaces_on_next_recv(primed_backend):
     with pytest.raises(GsUsbOpError):
         b.recv(timeout=0.1)
     b.shutdown()
+
+
+def test_error_frame_surfaces_as_message(primed_backend):
+    dev = primed_backend.find_all(protocol.KNOWN_VID_PIDS)[0]
+    err_id = protocol.CAN_ERR_FLAG | 0x40
+    err_frame = bytearray(20)
+    err_frame[0:4] = (0xFFFFFFFF).to_bytes(4, "little")
+    err_frame[4:8] = err_id.to_bytes(4, "little")
+    err_frame[8] = 8
+    dev.rx_queue.append(bytes(err_frame))
+    b = bus.GsUsbBus(channel="UUT", bitrate=1_000_000, _backend=primed_backend)
+    msg = b.recv(timeout=1.0)
+    assert msg is not None
+    assert msg.is_error_frame is True
+    b.shutdown()
