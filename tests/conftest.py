@@ -61,3 +61,30 @@ class FakeUsbBackend:
 @pytest.fixture
 def fake_backend() -> Callable[[list[FakeDevice]], FakeUsbBackend]:
     return FakeUsbBackend
+
+
+def make_default_bt_const_bytes(fclk: int = 48_000_000) -> bytes:
+    import struct
+    return struct.pack(
+        "<IIIIIIIIII",
+        0,                # feature
+        fclk,             # fclk_can
+        1, 16,            # tseg1 min/max
+        1, 8,             # tseg2 min/max
+        4,                # sjw_max
+        1, 1024, 1,       # brp min/max/inc
+    )
+
+
+def make_default_device_config_bytes() -> bytes:
+    import struct
+    return struct.pack("<BBBBII", 0, 0, 0, 0, 0x00010203, 0x04050607)
+
+
+@pytest.fixture
+def primed_backend():
+    """A FakeUsbBackend with one device pre-loaded with config responses."""
+    dev = FakeDevice(idVendor=0x1D50, idProduct=0x606F, serial_number="UUT")
+    dev.control_in_responses[(5, 0)] = make_default_device_config_bytes()  # GS_USB_BREQ_DEVICE_CONFIG
+    dev.control_in_responses[(4, 0)] = make_default_bt_const_bytes()       # GS_USB_BREQ_BT_CONST
+    return FakeUsbBackend([dev])
