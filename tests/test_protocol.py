@@ -118,3 +118,57 @@ def test_pack_unpack_roundtrip():
     assert decoded.arbitration_id == 0x7FF
     assert list(decoded.data) == [0xAA, 0xBB]
     assert decoded.dlc == 2
+
+
+def test_pack_host_format():
+    buf = protocol.pack_host_format()
+    assert len(buf) == 4
+    assert int.from_bytes(buf, "little") == protocol.GS_USB_HOST_MAGIC
+
+
+def test_pack_mode():
+    buf = protocol.pack_mode(start=True, flags=protocol.GS_CAN_MODE_NORMAL)
+    assert len(buf) == 8
+    mode, flags = int.from_bytes(buf[:4], "little"), int.from_bytes(buf[4:], "little")
+    assert mode == protocol.GS_CAN_MODE_START
+    assert flags == 0
+
+
+def test_pack_mode_reset():
+    buf = protocol.pack_mode(start=False, flags=0)
+    mode = int.from_bytes(buf[:4], "little")
+    assert mode == protocol.GS_CAN_MODE_RESET
+
+
+def test_pack_bittiming():
+    buf = protocol.pack_bittiming(prop_seg=1, phase_seg1=12, phase_seg2=3, sjw=1, brp=3)
+    assert len(buf) == 20
+    vals = [int.from_bytes(buf[i:i+4], "little") for i in (0, 4, 8, 12, 16)]
+    assert vals == [1, 12, 3, 1, 3]
+
+
+def test_unpack_device_config():
+    raw = bytes([0, 0, 0, 0]) + (0x12345678).to_bytes(4, "little") + (0xAABBCCDD).to_bytes(4, "little")
+    cfg = protocol.unpack_device_config(raw)
+    assert cfg.icount == 0
+    assert cfg.sw_version == 0x12345678
+    assert cfg.hw_version == 0xAABBCCDD
+
+
+def test_unpack_bt_const():
+    raw = b"".join([
+        (0).to_bytes(4, "little"),
+        (48_000_000).to_bytes(4, "little"),
+        (1).to_bytes(4, "little"),
+        (16).to_bytes(4, "little"),
+        (1).to_bytes(4, "little"),
+        (8).to_bytes(4, "little"),
+        (4).to_bytes(4, "little"),
+        (1).to_bytes(4, "little"),
+        (1024).to_bytes(4, "little"),
+        (1).to_bytes(4, "little"),
+    ])
+    bt = protocol.unpack_bt_const(raw)
+    assert bt.fclk_can == 48_000_000
+    assert bt.tseg1_max == 16
+    assert bt.brp_max == 1024

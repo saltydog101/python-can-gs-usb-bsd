@@ -117,3 +117,57 @@ def unpack_host_frame(buf: bytes) -> can.Message:
         data=bytes(data8[:dlc]),
         channel=channel,
     )
+
+
+# ---- control transfer payloads ----
+
+from dataclasses import dataclass
+
+
+def pack_host_format() -> bytes:
+    """struct gs_host_config { u32 byte_order; }"""
+    return struct.pack("<I", GS_USB_HOST_MAGIC)
+
+
+def pack_mode(start: bool, flags: int) -> bytes:
+    """struct gs_device_mode { u32 mode; u32 flags; }"""
+    mode = GS_CAN_MODE_START if start else GS_CAN_MODE_RESET
+    return struct.pack("<II", mode, flags)
+
+
+def pack_bittiming(prop_seg: int, phase_seg1: int, phase_seg2: int, sjw: int, brp: int) -> bytes:
+    """struct gs_device_bittiming { u32 prop_seg, phase_seg1, phase_seg2, sjw, brp; }"""
+    return struct.pack("<IIIII", prop_seg, phase_seg1, phase_seg2, sjw, brp)
+
+
+@dataclass(frozen=True)
+class DeviceConfig:
+    icount: int
+    sw_version: int
+    hw_version: int
+
+
+def unpack_device_config(buf: bytes) -> DeviceConfig:
+    """struct gs_device_config { u8 r1,r2,r3,icount; u32 sw_version, hw_version; }"""
+    _r1, _r2, _r3, icount, sw, hw = struct.unpack("<BBBBII", buf[:12])
+    return DeviceConfig(icount=icount, sw_version=sw, hw_version=hw)
+
+
+@dataclass(frozen=True)
+class BtConst:
+    feature: int
+    fclk_can: int
+    tseg1_min: int
+    tseg1_max: int
+    tseg2_min: int
+    tseg2_max: int
+    sjw_max: int
+    brp_min: int
+    brp_max: int
+    brp_inc: int
+
+
+def unpack_bt_const(buf: bytes) -> BtConst:
+    """struct gs_device_bt_const (10 x u32)."""
+    fields = struct.unpack("<IIIIIIIIII", buf[:40])
+    return BtConst(*fields)
