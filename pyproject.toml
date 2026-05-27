@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "python-can-gs-usb-bsd"
+version = "0.1.0"
+description = "Userspace gs_usb python-can backend for FreeBSD (and anywhere libusb works)"
+readme = "README.md"
+license = { text = "BSD-2-Clause" }
+requires-python = ">=3.11"
+authors = [{ name = "Rob" }]
+dependencies = [
+    "python-can>=4.0",
+    "pyusb>=1.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7",
+    "pytest-timeout>=2",
+    "ruff>=0.4",
+    "mypy>=1.7",
+]
+
+[project.entry-points."can.interface"]
+gs_usb_bsd = "python_can_gs_usb_bsd.bus:GsUsbBus"
+
+[tool.hatch.build.targets.wheel]
+packages = ["python_can_gs_usb_bsd"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
