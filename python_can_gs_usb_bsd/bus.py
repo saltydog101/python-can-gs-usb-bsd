@@ -96,7 +96,13 @@ class GsUsbBus(can.BusABC):
         super().shutdown()
 
     def send(self, msg: can.Message, timeout: Optional[float] = None) -> None:
-        raise NotImplementedError("Task 12")
+        if self._handle is None:
+            raise GsUsbOpError("send() on closed bus")
+        buf = protocol.pack_host_frame(msg, channel=0)
+        try:
+            self._handle.bulk_write(buf)
+        except Exception as e:
+            raise GsUsbOpError(f"bulk write failed: {e}") from e
 
     def _recv_internal(self, timeout: Optional[float]):
         raise NotImplementedError("Task 13")

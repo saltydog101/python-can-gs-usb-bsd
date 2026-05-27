@@ -34,3 +34,31 @@ def test_bus_init_bittiming_payload_matches_solver(primed_backend):
     achieved = 48_000_000 // (brp * (1 + prop + p1 + p2))
     assert achieved == 1_000_000
     b.shutdown()
+
+
+import can
+
+from python_can_gs_usb_bsd.errors import GsUsbOpError
+
+
+def test_send_writes_packed_frame(primed_backend):
+    b = bus.GsUsbBus(channel="UUT", bitrate=1_000_000, _backend=primed_backend)
+    dev = primed_backend.find_all(protocol.KNOWN_VID_PIDS)[0]
+    pre_count = len(dev.tx_log)
+    msg = can.Message(arbitration_id=0x321, data=[0x10, 0x20, 0x30], is_extended_id=False)
+    b.send(msg)
+    assert len(dev.tx_log) == pre_count + 1
+    sent = dev.tx_log[-1]
+    assert len(sent) == 20
+    raw_id = int.from_bytes(sent[4:8], "little")
+    assert raw_id == 0x321
+    assert sent[8] == 3
+    assert sent[12:15] == b"\x10\x20\x30"
+    b.shutdown()
+
+
+def test_send_raises_when_bus_closed(primed_backend):
+    b = bus.GsUsbBus(channel="UUT", bitrate=1_000_000, _backend=primed_backend)
+    b.shutdown()
+    with pytest.raises(GsUsbOpError):
+        b.send(can.Message(arbitration_id=1, data=[]))
