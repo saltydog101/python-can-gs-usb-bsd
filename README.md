@@ -63,7 +63,7 @@ device in USB enumeration order. Prefer serial numbers for stability.
 
 Klipper's host-side CAN code hardcodes `bustype="socketcan"`. Use the
 companion repo
-[klipper-canbus-bsd](https://github.com/<owner>/klipper-canbus-bsd) to
+[klipper-canbus-bsd](https://github.com/saltydog101/klipper-canbus-bsd) to
 apply the small patch and configure Klipper.
 
 `printer.cfg` after the patch:
