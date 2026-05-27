@@ -111,3 +111,13 @@ def test_recv_queue_overflow_drops_oldest(primed_backend):
     assert received <= 1024
     assert b.rx_overflows > 0
     b.shutdown()
+
+
+def test_usb_error_during_rx_surfaces_on_next_recv(primed_backend):
+    dev = primed_backend.find_all(protocol.KNOWN_VID_PIDS)[0]
+    dev.next_bulk_in_error = RuntimeError("simulated unplug")
+    b = bus.GsUsbBus(channel="UUT", bitrate=1_000_000, _backend=primed_backend)
+    time.sleep(0.2)
+    with pytest.raises(GsUsbOpError):
+        b.recv(timeout=0.1)
+    b.shutdown()
