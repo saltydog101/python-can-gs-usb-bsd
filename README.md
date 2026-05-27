@@ -74,6 +74,63 @@ canbus_interface: 1A2B3C4D     # gs_usb device serial
 canbus_uuid:      aabbccddeeff  # MCU UUID on that bus
 ```
 
+## Troubleshooting
+
+### USB permissions (FreeBSD)
+
+A non-root user cannot open USB devices by default. Common symptoms:
+`USBError: [Errno 13] Access denied` wrapped in `GsUsbOpError`.
+
+Add a devfs rule. For example, allow members of the `dialer` group to
+access ugen devices:
+
+    # /etc/devfs.rules
+    [localrules=10]
+    add path 'ugen*' mode 0660 group dialer
+
+Enable it in /etc/rc.conf:
+
+    devfs_system_ruleset="localrules"
+
+Add the Klipper user to `dialer`:
+
+    pw groupmod dialer -m klipper
+
+Then `service devfs restart` and re-plug the device.
+
+### Finding the device serial
+
+On FreeBSD:
+
+    usbconfig list | grep -i 1d50
+    # e.g.   ugen0.4: <openmoko candleLight> at usbus0 ...
+    usbconfig -d ugen0.4 dump_device_desc | grep iSerialNumber
+
+The serial value is between the angle brackets in the second command's
+output. Use that string verbatim in `canbus_interface:`.
+
+### Listing devices the backend can see
+
+Once installed, you can list all gs_usb-compatible devices visible to the
+backend:
+
+    python -c "from python_can_gs_usb_bsd.usb_io import enumerate, make_pyusb_backend; b = make_pyusb_backend(); [print(b.get_serial(d)) for d in enumerate(b)]"
+
+If this prints nothing while `usbconfig` shows the device, the VID/PID may
+not be in the backend's known list yet — file an issue with the device's
+VID/PID.
+
+### Klipper compatibility
+
+The Klipper patch is generated against current Klipper master. If `git
+apply` fails on your Klipper checkout, the upstream code has likely
+diverged; regenerate the patch from your checkout or open an issue.
+
+Klipper's `scripts/canbus_query.py` (used to discover MCU UUIDs) also
+hardcodes `socketcan` — it currently won't work on FreeBSD without a
+matching patch. Discover MCU UUIDs from a Linux machine plugged into the
+same CAN bus, or work around by trial.
+
 ## Architecture
 
 Three layers:
