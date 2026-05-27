@@ -50,3 +50,58 @@ def test_match_channel_index_out_of_range():
     backend = FakeUsbBackend(_devs())
     with pytest.raises(GsUsbNoDeviceError):
         usb_io.match_channel("gs_usb9", backend)
+
+
+def test_open_claims_and_close_releases():
+    backend = FakeUsbBackend(_devs())
+    handle = usb_io.open("AAAA1111", backend)
+    assert handle.serial == "AAAA1111"
+    assert handle.device.closed is False
+    handle.close()
+    assert handle.device.closed is True
+
+
+def test_handle_control_out_records():
+    backend = FakeUsbBackend(_devs())
+    handle = usb_io.open("AAAA1111", backend)
+    handle.control_out(request=0x02, wValue=0, wIndex=0, data=b"\x01\x00\x00\x00")
+    assert handle.device.control_log[-1] == (0x41, 0x02, 0, 0, b"\x01\x00\x00\x00")
+
+
+def test_handle_control_in_returns_response():
+    devs = _devs()
+    devs[0].control_in_responses[(0x05, 0)] = b"\x00\x00\x00\x00\x01\x02\x03\x04\x05\x06\x07\x08"
+    backend = FakeUsbBackend(devs)
+    handle = usb_io.open("AAAA1111", backend)
+    got = handle.control_in(request=0x05, wValue=0, wIndex=0, length=12)
+    assert got == b"\x00\x00\x00\x00\x01\x02\x03\x04\x05\x06\x07\x08"
+
+
+def test_handle_bulk_write_records():
+    backend = FakeUsbBackend(_devs())
+    handle = usb_io.open("AAAA1111", backend)
+    handle.bulk_write(b"x" * 20)
+    assert handle.device.tx_log[-1] == b"x" * 20
+
+
+def test_handle_bulk_read_returns_queued_data():
+    devs = _devs()
+    devs[0].rx_queue.append(b"y" * 20)
+    backend = FakeUsbBackend(devs)
+    handle = usb_io.open("AAAA1111", backend)
+    assert handle.bulk_read(20) == b"y" * 20
+
+
+def test_handle_bulk_read_empty_means_timeout():
+    backend = FakeUsbBackend(_devs())
+    handle = usb_io.open("AAAA1111", backend)
+    assert handle.bulk_read(20) == b""
+
+
+def test_handle_bulk_read_raises_on_usb_error():
+    devs = _devs()
+    devs[0].next_bulk_in_error = RuntimeError("usb disconnected")
+    backend = FakeUsbBackend(devs)
+    handle = usb_io.open("AAAA1111", backend)
+    with pytest.raises(RuntimeError):
+        handle.bulk_read(20)

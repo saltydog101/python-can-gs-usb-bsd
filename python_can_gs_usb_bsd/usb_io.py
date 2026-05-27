@@ -7,6 +7,7 @@ that don't have libusb installed yet.
 """
 from __future__ import annotations
 import re
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from python_can_gs_usb_bsd import protocol
@@ -27,6 +28,41 @@ class UsbBackend(Protocol):
     def control_in(self, dev: Any, request: int, wValue: int, wIndex: int, length: int) -> bytes: ...
     def bulk_out(self, dev: Any, endpoint: int, data: bytes, timeout_ms: int) -> int: ...
     def bulk_in(self, dev: Any, endpoint: int, length: int, timeout_ms: int) -> bytes: ...
+
+
+@dataclass
+class Handle:
+    """Open USB handle for a gs_usb device. Created by `open()`."""
+    device: Any
+    backend: UsbBackend
+    serial: str
+    bulk_timeout_ms: int = 200
+
+    def control_out(self, request: int, wValue: int, wIndex: int, data: bytes) -> None:
+        self.backend.control_out(self.device, request, wValue, wIndex, data)
+
+    def control_in(self, request: int, wValue: int, wIndex: int, length: int) -> bytes:
+        return self.backend.control_in(self.device, request, wValue, wIndex, length)
+
+    def bulk_write(self, data: bytes) -> int:
+        return self.backend.bulk_out(
+            self.device, protocol.EP_BULK_OUT, data, self.bulk_timeout_ms
+        )
+
+    def bulk_read(self, length: int) -> bytes:
+        return self.backend.bulk_in(
+            self.device, protocol.EP_BULK_IN, length, self.bulk_timeout_ms
+        )
+
+    def close(self) -> None:
+        self.backend.release(self.device)
+
+
+def open(channel: str, backend: UsbBackend) -> Handle:
+    """Resolve `channel`, claim the device's interface, return a Handle."""
+    device = match_channel(channel, backend)
+    backend.claim(device)
+    return Handle(device=device, backend=backend, serial=backend.get_serial(device))
 
 
 def enumerate(backend: UsbBackend) -> list[Any]:
