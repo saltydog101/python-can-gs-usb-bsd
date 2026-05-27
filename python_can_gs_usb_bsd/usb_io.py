@@ -97,3 +97,55 @@ def match_channel(channel: str, backend: UsbBackend) -> Any:
             f"multiple devices report serial {channel!r}; report this as a bug"
         )
     return matches[0]
+
+
+def make_pyusb_backend() -> "UsbBackend":
+    """Construct a production backend backed by pyusb. Lazy import."""
+    import usb.core
+    import usb.util
+
+    class _PyUsbBackend:
+        def find_all(self, vid_pid_pairs):
+            out: list[Any] = []
+            for vid, pid in vid_pid_pairs:
+                out.extend(usb.core.find(find_all=True, idVendor=vid, idProduct=pid))
+            return out
+
+        def get_serial(self, dev):
+            try:
+                return usb.util.get_string(dev, dev.iSerialNumber) or ""
+            except Exception:
+                return ""
+
+        def claim(self, dev):
+            try:
+                if dev.is_kernel_driver_active(0):
+                    dev.detach_kernel_driver(0)
+            except (NotImplementedError, usb.core.USBError):
+                pass
+            dev.set_configuration()
+            usb.util.claim_interface(dev, 0)
+
+        def release(self, dev):
+            try:
+                usb.util.release_interface(dev, 0)
+            except Exception:
+                pass
+            usb.util.dispose_resources(dev)
+
+        def control_out(self, dev, request, wValue, wIndex, data):
+            dev.ctrl_transfer(0x41, request, wValue, wIndex, data)
+
+        def control_in(self, dev, request, wValue, wIndex, length):
+            return bytes(dev.ctrl_transfer(0xC1, request, wValue, wIndex, length))
+
+        def bulk_out(self, dev, endpoint, data, timeout_ms):
+            return dev.write(endpoint, data, timeout_ms)
+
+        def bulk_in(self, dev, endpoint, length, timeout_ms):
+            try:
+                return bytes(dev.read(endpoint, length, timeout_ms))
+            except usb.core.USBTimeoutError:
+                return b""
+
+    return _PyUsbBackend()
