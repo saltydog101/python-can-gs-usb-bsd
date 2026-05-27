@@ -1,0 +1,58 @@
+"""gs_usb wire protocol: constants, struct layouts, pack/unpack.
+
+All multi-byte fields are little-endian. Reference:
+Linux drivers/net/can/usb/gs_usb.c and include/uapi/linux/can/gs_usb.h.
+"""
+from __future__ import annotations
+
+# Control transfer bRequest values (gs_usb_breq)
+GS_USB_BREQ_HOST_FORMAT = 0
+GS_USB_BREQ_BITTIMING = 1
+GS_USB_BREQ_MODE = 2
+GS_USB_BREQ_BERR = 3
+GS_USB_BREQ_BT_CONST = 4
+GS_USB_BREQ_DEVICE_CONFIG = 5
+GS_USB_BREQ_TIMESTAMP = 6
+GS_USB_BREQ_IDENTIFY = 7
+
+# Mode values (struct gs_device_mode.mode)
+GS_CAN_MODE_RESET = 0
+GS_CAN_MODE_START = 1
+
+# Mode flag bits (struct gs_device_mode.flags)
+GS_CAN_MODE_NORMAL = 0
+GS_CAN_MODE_LISTEN_ONLY = 1 << 0
+GS_CAN_MODE_LOOP_BACK = 1 << 1
+GS_CAN_MODE_TRIPLE_SAMPLE = 1 << 2
+GS_CAN_MODE_ONE_SHOT = 1 << 3
+GS_CAN_MODE_HW_TIMESTAMP = 1 << 4
+
+# Host format magic (for endianness probe)
+GS_USB_HOST_MAGIC = 0x0000BEEF
+
+# Linux SocketCAN-compatible can_id flag bits, used as-is on the wire.
+CAN_EFF_FLAG = 0x80000000
+CAN_RTR_FLAG = 0x40000000
+CAN_ERR_FLAG = 0x20000000
+CAN_EFF_MASK = 0x1FFFFFFF
+CAN_SFF_MASK = 0x000007FF
+
+# struct gs_host_frame, classic CAN, no HW timestamp:
+#   u32 echo_id; u32 can_id; u8 can_dlc; u8 channel; u8 flags; u8 reserved;
+#   u8 data[8];
+# Total = 20 bytes.
+HOST_FRAME_SIZE = 20
+
+# USB device identifiers known to speak gs_usb. Extend as devices are added.
+KNOWN_VID_PIDS: tuple[tuple[int, int], ...] = (
+    (0x1D50, 0x606F),  # candleLight reference / CANable v1 / Klipper bridge clones
+    (0x1209, 0x2323),  # CANable / clones
+)
+
+# USB endpoint addresses (per gs_usb device descriptor, typical layout).
+EP_BULK_IN = 0x81
+EP_BULK_OUT = 0x02
+
+# Special echo_id value indicating a "received from bus" frame
+# (Linux uses 0xFFFFFFFF for "not an echo of host TX").
+GS_USB_ECHO_ID_RX = 0xFFFFFFFF
