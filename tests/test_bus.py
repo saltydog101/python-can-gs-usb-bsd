@@ -1,5 +1,10 @@
+import time
+
+import can
 import pytest
+
 from python_can_gs_usb_bsd import bus, protocol
+from python_can_gs_usb_bsd.errors import GsUsbOpError
 
 
 def test_bus_init_sends_expected_control_sequence(primed_backend):
@@ -36,11 +41,6 @@ def test_bus_init_bittiming_payload_matches_solver(primed_backend):
     b.shutdown()
 
 
-import can
-
-from python_can_gs_usb_bsd.errors import GsUsbOpError
-
-
 def test_send_writes_packed_frame(primed_backend):
     b = bus.GsUsbBus(channel="UUT", bitrate=1_000_000, _backend=primed_backend)
     dev = primed_backend.find_all(protocol.KNOWN_VID_PIDS)[0]
@@ -62,9 +62,6 @@ def test_send_raises_when_bus_closed(primed_backend):
     b.shutdown()
     with pytest.raises(GsUsbOpError):
         b.send(can.Message(arbitration_id=1, data=[]))
-
-
-import time
 
 
 def _make_rx_frame(can_id: int, data: bytes) -> bytes:

@@ -1,3 +1,5 @@
+import can
+
 from python_can_gs_usb_bsd import protocol
 
 
@@ -36,9 +38,6 @@ def test_can_flags():
     assert protocol.CAN_ERR_FLAG == 0x20000000
     assert protocol.CAN_EFF_MASK == 0x1FFFFFFF
     assert protocol.CAN_SFF_MASK == 0x000007FF
-
-
-import can
 
 
 def test_pack_host_frame_standard_data():

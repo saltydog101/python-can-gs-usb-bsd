@@ -5,6 +5,11 @@ Linux drivers/net/can/usb/gs_usb.c and include/uapi/linux/can/gs_usb.h.
 """
 from __future__ import annotations
 
+import struct
+from dataclasses import dataclass
+
+import can
+
 # Control transfer bRequest values (gs_usb_breq)
 GS_USB_BREQ_HOST_FORMAT = 0
 GS_USB_BREQ_BITTIMING = 1
@@ -56,9 +61,6 @@ EP_BULK_OUT = 0x02
 # Special echo_id value indicating a "received from bus" frame
 # (Linux uses 0xFFFFFFFF for "not an echo of host TX").
 GS_USB_ECHO_ID_RX = 0xFFFFFFFF
-
-import struct
-import can
 
 _HOST_FRAME_STRUCT = struct.Struct("<IIBBBB8s")
 assert _HOST_FRAME_STRUCT.size == HOST_FRAME_SIZE
@@ -120,8 +122,6 @@ def unpack_host_frame(buf: bytes) -> can.Message:
 
 
 # ---- control transfer payloads ----
-
-from dataclasses import dataclass
 
 
 def pack_host_format() -> bytes:

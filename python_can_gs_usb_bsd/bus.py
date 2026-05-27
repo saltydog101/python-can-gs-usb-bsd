@@ -8,7 +8,7 @@ from typing import Optional
 import can
 
 from python_can_gs_usb_bsd import bittiming, protocol, usb_io
-from python_can_gs_usb_bsd.errors import GsUsbInitError, GsUsbOpError
+from python_can_gs_usb_bsd.errors import GsUsbOpError
 from python_can_gs_usb_bsd.usb_io import UsbBackend, Handle
 
 _log = logging.getLogger(__name__)
@@ -24,9 +24,9 @@ class GsUsbBus(can.BusABC):
         receive_own_messages: bool = False,
         *,
         _backend: Optional[UsbBackend] = None,
-        **kwargs,
+        **kwargs: object,
     ):
-        super().__init__(channel=channel, **kwargs)
+        super().__init__(channel=channel, **kwargs)  # type: ignore[arg-type]
         self.channel_info = f"gs_usb_bsd channel={channel} bitrate={bitrate}"
         self._backend: UsbBackend = _backend if _backend is not None else usb_io.make_pyusb_backend()
         self._handle: Handle | None = None
@@ -151,7 +151,7 @@ class GsUsbBus(can.BusABC):
         except Exception as e:
             raise GsUsbOpError(f"bulk write failed: {e}") from e
 
-    def _recv_internal(self, timeout: Optional[float]):
+    def _recv_internal(self, timeout: Optional[float]) -> tuple[Optional[can.Message], bool]:
         if self._rx_error is not None:
             raise GsUsbOpError(f"RX thread failed: {self._rx_error}") from self._rx_error
         try:
