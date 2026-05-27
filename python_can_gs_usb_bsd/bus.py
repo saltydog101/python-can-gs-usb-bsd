@@ -155,7 +155,12 @@ class GsUsbBus(can.BusABC):
         if self._rx_error is not None:
             raise GsUsbOpError(f"RX thread failed: {self._rx_error}") from self._rx_error
         try:
-            msg = self._rx_queue.get(timeout=timeout) if timeout else self._rx_queue.get_nowait()
+            if timeout is None:
+                msg = self._rx_queue.get(block=True)
+            elif timeout == 0:
+                msg = self._rx_queue.get_nowait()
+            else:
+                msg = self._rx_queue.get(block=True, timeout=timeout)
         except queue.Empty:
             if self._rx_error is not None:
                 raise GsUsbOpError(f"RX thread failed: {self._rx_error}") from self._rx_error

@@ -1,3 +1,4 @@
+import threading
 import time
 
 import can
@@ -133,3 +134,29 @@ def test_error_frame_surfaces_as_message(primed_backend):
     assert msg is not None
     assert msg.is_error_frame is True
     b.shutdown()
+
+
+def test_recv_timeout_none_blocks_until_message(primed_backend):
+    """timeout=None must block, not poll-and-return."""
+    b = bus.GsUsbBus(channel="UUT", bitrate=1_000_000, _backend=primed_backend)
+    result = {}
+
+    def reader():
+        result["msg"] = b.recv(timeout=None)
+
+    t = threading.Thread(target=reader, daemon=True)
+    t.start()
+    try:
+        # Confirm it's blocking, not returning None immediately.
+        t.join(timeout=0.2)
+        assert t.is_alive(), "recv(timeout=None) returned without a message"
+
+        # Now deliver a frame and verify the reader gets it.
+        dev = primed_backend.find_all(protocol.KNOWN_VID_PIDS)[0]
+        dev.rx_queue.append(_make_rx_frame(0x456, b"\x01"))
+        t.join(timeout=2.0)
+        assert not t.is_alive(), "reader did not wake on delivered frame"
+        assert result["msg"] is not None
+        assert result["msg"].arbitration_id == 0x456
+    finally:
+        b.shutdown()
