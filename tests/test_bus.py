@@ -62,3 +62,52 @@ def test_send_raises_when_bus_closed(primed_backend):
     b.shutdown()
     with pytest.raises(GsUsbOpError):
         b.send(can.Message(arbitration_id=1, data=[]))
+
+
+import time
+
+
+def _make_rx_frame(can_id: int, data: bytes) -> bytes:
+    buf = bytearray(20)
+    buf[0:4] = (0xFFFFFFFF).to_bytes(4, "little")
+    buf[4:8] = can_id.to_bytes(4, "little")
+    buf[8] = len(data)
+    buf[12:12 + len(data)] = data
+    return bytes(buf)
+
+
+def test_recv_returns_queued_frames(primed_backend):
+    dev = primed_backend.find_all(protocol.KNOWN_VID_PIDS)[0]
+    dev.rx_queue.append(_make_rx_frame(0x123, b"\xAA\xBB"))
+    b = bus.GsUsbBus(channel="UUT", bitrate=1_000_000, _backend=primed_backend)
+    msg = b.recv(timeout=1.0)
+    assert msg is not None
+    assert msg.arbitration_id == 0x123
+    assert list(msg.data) == [0xAA, 0xBB]
+    b.shutdown()
+
+
+def test_recv_timeout_returns_none(primed_backend):
+    b = bus.GsUsbBus(channel="UUT", bitrate=1_000_000, _backend=primed_backend)
+    msg = b.recv(timeout=0.05)
+    assert msg is None
+    b.shutdown()
+
+
+def test_recv_queue_overflow_drops_oldest(primed_backend):
+    dev = primed_backend.find_all(protocol.KNOWN_VID_PIDS)[0]
+    for i in range(1100):
+        dev.rx_queue.append(_make_rx_frame(0x100 + (i & 0xFF), b"\x00"))
+    b = bus.GsUsbBus(channel="UUT", bitrate=1_000_000, _backend=primed_backend)
+    time.sleep(0.3)
+    received = 0
+    while True:
+        m = b.recv(timeout=0.05)
+        if m is None:
+            break
+        received += 1
+        if received > 1100:
+            break
+    assert received <= 1024
+    assert b.rx_overflows > 0
+    b.shutdown()

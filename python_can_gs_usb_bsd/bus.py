@@ -1,6 +1,8 @@
 """python-can BusABC adapter for gs_usb devices."""
 from __future__ import annotations
 import logging
+import queue
+import threading
 from typing import Optional
 
 import can
@@ -42,6 +44,15 @@ class GsUsbBus(can.BusABC):
                 self._handle = None
             raise
 
+        self._rx_queue: queue.Queue[can.Message] = queue.Queue(maxsize=1024)
+        self.rx_overflows = 0
+        self._rx_stop = threading.Event()
+        self._rx_error: Exception | None = None
+        self._rx_thread = threading.Thread(
+            target=self._rx_loop, name="gs_usb_rx", daemon=True
+        )
+        self._rx_thread.start()
+
     def _configure(self, bitrate: int) -> None:
         assert self._handle is not None
         h = self._handle
@@ -78,10 +89,46 @@ class GsUsbBus(can.BusABC):
             protocol.pack_mode(start=True, flags=protocol.GS_CAN_MODE_NORMAL),
         )
 
+    def _rx_loop(self) -> None:
+        assert self._handle is not None
+        h = self._handle
+        while not self._rx_stop.is_set():
+            try:
+                buf = h.bulk_read(protocol.HOST_FRAME_SIZE)
+            except Exception as e:
+                self._rx_error = e
+                _log.warning("gs_usb RX thread exiting on error: %s", e)
+                return
+            if not buf:
+                continue
+            try:
+                msg = protocol.unpack_host_frame(buf)
+            except Exception as e:
+                _log.warning("dropping malformed gs_usb frame: %s", e)
+                continue
+            echo_id = int.from_bytes(buf[0:4], "little")
+            if not self._receive_own and echo_id != protocol.GS_USB_ECHO_ID_RX:
+                continue
+            try:
+                self._rx_queue.put_nowait(msg)
+            except queue.Full:
+                self.rx_overflows += 1
+                try:
+                    self._rx_queue.get_nowait()
+                except queue.Empty:
+                    pass
+                try:
+                    self._rx_queue.put_nowait(msg)
+                except queue.Full:
+                    pass
+
     def shutdown(self) -> None:
         """Stop the device and release the USB interface."""
         if self._handle is None:
             return
+        self._rx_stop.set()
+        if self._rx_thread.is_alive():
+            self._rx_thread.join(timeout=1.0)
         try:
             self._handle.control_out(
                 protocol.GS_USB_BREQ_MODE, 0, 0,
@@ -105,4 +152,10 @@ class GsUsbBus(can.BusABC):
             raise GsUsbOpError(f"bulk write failed: {e}") from e
 
     def _recv_internal(self, timeout: Optional[float]):
-        raise NotImplementedError("Task 13")
+        if self._rx_error is not None:
+            raise GsUsbOpError(f"RX thread failed: {self._rx_error}") from self._rx_error
+        try:
+            msg = self._rx_queue.get(timeout=timeout) if timeout else self._rx_queue.get_nowait()
+        except queue.Empty:
+            return (None, False)
+        return (msg, False)
